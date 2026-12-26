@@ -9,7 +9,7 @@ const buckets = [
   { value: "RUNS_11_PLUS", label: "11+ runs" },
 ];
 
-export default function Predictions({ matchId, inningsNumber, balls }) {
+export default function Predictions({ matchId, inningsNumber, inningsId, balls }) {
   const { user } = useAuth();
   const [bucket, setBucket] = useState("RUNS_6_10");
   const [loading, setLoading] = useState(false);
@@ -17,16 +17,10 @@ export default function Predictions({ matchId, inningsNumber, balls }) {
   const [error, setError] = useState("");
 
   const overNumber = useMemo(() => {
-    if (!balls.length) return 1;
-
-    const latestOver = Math.max(
-      ...balls.map((ball) => ball.overNumber)
-    );
-
-    // Database overNumber is zero-based; API overNumber is one-based.
-    // Predict the over after the currently active/latest over.
-    return latestOver + 2;
-  }, [balls]);
+    const legal = balls.filter(b => b.inningsId === inningsId && b.isLegal).length;
+    const started = balls.some(b => b.inningsId === inningsId && b.overNumber === Math.floor(legal / 6));
+    return Math.floor(legal / 6) + (started ? 2 : 1);
+  }, [balls, inningsId]);
 
   const submit = async () => {
     if (!user) {

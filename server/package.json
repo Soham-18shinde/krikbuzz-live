@@ -4,6 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "test": "node --test test/cricket.test.js test/websocket.test.js test/commentary.test.js",
+    "seed:demo": "node seed-match.js",
+    "reset:demo": "node reset-demo.js --confirm-demo-reset",
+    "inspect:neon-demo": "node repair-neon-demo.js",
+    "repair:neon-demo": "node repair-neon-demo.js --confirm-neon-demo-repair",
   "start": "node index.js",
   "dev": "nodemon index.js"
 },

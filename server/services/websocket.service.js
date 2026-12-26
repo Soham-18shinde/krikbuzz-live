@@ -1,11 +1,33 @@
 
 import { WebSocketServer, WebSocket } from "ws";
-import { getBallsSince } from "./ball.service.js";
+const getBallsSince = async (...args) => (await import("./ball.service.js")).getBallsSince(...args);
 
 const matchClients = new Map();
+const ballEvent = ball => JSON.stringify({ type: "ball", ...ball });
 
-export const attachWebSocketServer = (server) => {
+export const attachWebSocketServer = (server, { getHistory = getBallsSince } = {}) => {
   const wss = new WebSocketServer({ noServer: true });
+  let syncing = false;
+  // Reconcile committed deliveries across replicas and after a missed local broadcast.
+  const syncTimer = setInterval(async () => {
+    if (syncing || !matchClients.size) return;
+    syncing = true;
+    try {
+      for (const [matchId, clients] of matchClients) {
+        const active = [...clients].filter(c => !c.replaying && c.ws.readyState === WebSocket.OPEN);
+        if (!active.length) continue;
+        const since = Math.min(...active.map(c => c.lastSent));
+        try {
+          const balls = await getHistory(matchId, since);
+          for (const ball of balls) broadcastBall(ball);
+        } catch (error) {
+          console.error("Delivery synchronization will retry.", error.code || error.name);
+        }
+      }
+    } finally { syncing = false; }
+  }, 500);
+  syncTimer.unref();
+  wss.on("close", () => clearInterval(syncTimer));
 
   server.on("upgrade", (request, socket, head) => {
     const url = new URL(request.url, "http://localhost");
@@ -33,6 +55,7 @@ export const attachWebSocketServer = (server) => {
       ws,
       lastSent: since,
       pending: new Map(),
+      pendingEvents: [],
       replaying: true,
     };
 
@@ -42,16 +65,17 @@ export const attachWebSocketServer = (server) => {
 
     const clients = matchClients.get(matchId);
     clients.add(client);
+    ws.on("close", () => {
+      clients.delete(client);
+      if (clients.size === 0) matchClients.delete(matchId);
+    });
+    ws.on("error", error => console.error("WebSocket error:", error.name));
 
-    console.log(`WebSocket connected: ${matchId}, since=${since}`);
 
     const sendBall = (ball) => {
       if (ws.readyState !== WebSocket.OPEN) return;
 
-      ws.send(JSON.stringify({
-        type: "ball",
-        data: ball,
-      }));
+      ws.send(ballEvent(ball));
 
       client.lastSent = ball.seq;
     };
@@ -68,7 +92,7 @@ export const attachWebSocketServer = (server) => {
 
     try {
       // Replay all previously stored deliveries in sequence order
-      const history = await getBallsSince(matchId, since);
+      const history = await getHistory(matchId, since);
 
       for (const ball of history) {
         if (ball.seq > client.lastSent) {
@@ -85,30 +109,31 @@ export const attachWebSocketServer = (server) => {
 
       client.replaying = false;
       flushPending();
+      for (const event of client.pendingEvents) {
+        if (ws.readyState === WebSocket.OPEN) ws.send(event);
+      }
+      client.pendingEvents = [];
 
-      console.log(`Replay completed. Last sequence: ${client.lastSent}`);
     } catch (error) {
       console.error("WebSocket replay failed:", error);
       ws.close(1011, "Replay failed");
     }
 
-    ws.on("close", () => {
-      clients.delete(client);
-
-      if (clients.size === 0) {
-        matchClients.delete(matchId);
-      }
-
-      console.log(`WebSocket disconnected: ${matchId}`);
-    });
-
-    ws.on("error", (error) => {
-      console.error("WebSocket error:", error);
-    });
   });
 
   return wss;
 };
+
+export function broadcastChat(message) {
+  const clients = matchClients.get(message.matchId);
+  if (!clients) return;
+  const event = JSON.stringify({ type: "chat", data: message });
+  for (const client of clients) {
+    if (client.ws.readyState !== WebSocket.OPEN) continue;
+    if (client.replaying) client.pendingEvents.push(event);
+    else client.ws.send(event);
+  }
+}
 
 export const broadcastBall = (ball) => {
   const clients = matchClients.get(ball.matchId);
@@ -128,10 +153,7 @@ export const broadcastBall = (ball) => {
 
         client.pending.delete(nextSeq);
 
-        client.ws.send(JSON.stringify({
-          type: "ball",
-          data: nextBall,
-        }));
+        client.ws.send(ballEvent(nextBall));
 
         client.lastSent = nextSeq;
       }

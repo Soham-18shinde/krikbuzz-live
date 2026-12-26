@@ -1,7 +1,7 @@
 
 import { Activity, CircleDot } from "lucide-react";
 
-export default function BallTimeline({ balls = [], loading, lastSeq }) {
+export default function BallTimeline({ balls = [], loading }) {
   const recentBalls = [...balls].slice(-18).reverse();
 
   const getTotal = (ball) => (ball.runs || 0) + (ball.extras || 0);
@@ -49,10 +49,6 @@ export default function BallTimeline({ balls = [], loading, lastSeq }) {
         </div>
 
         <div className="timeline-header-meta">
-          <span className="timeline-sequence">
-            SEQUENCE {lastSeq ?? 0}
-          </span>
-
           <span className="timeline-live-indicator">
             <i />
             LIVE FEED
@@ -85,7 +81,7 @@ export default function BallTimeline({ balls = [], loading, lastSeq }) {
                     <div
                       className="timeline-delivery"
                       key={ball.id}
-                      title={`Sequence ${ball.seq}: ${getTotal(ball)} runs`}
+                      title={`Over ${ball.overNumber + 1}, ball ${ball.ballNumber}: ${getTotal(ball)} runs`}
                     >
                       <span
                         className={`timeline-delivery-result ${getBallClass(ball)}`}

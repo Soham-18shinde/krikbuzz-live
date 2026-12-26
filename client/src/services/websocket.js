@@ -1,9 +1,13 @@
 
-const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:5000";
+const WS_URL = import.meta.env.VITE_WS_URL || (import.meta.env.DEV
+  ? "ws://localhost:5000"
+  : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`);
 
-export const connectToMatch = (matchId, since, onBall, onStatus) => {
+export const connectToMatch = (matchId, since, onBall, onStatus, onChat) => {
+  const baseUrl = WS_URL.replace(/\/$/, "");
+
   const socket = new WebSocket(
-    `${WS_URL}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`
+    `${baseUrl}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`
   );
 
   socket.onopen = () => onStatus?.("connected");
@@ -13,15 +17,25 @@ export const connectToMatch = (matchId, since, onBall, onStatus) => {
       const message = JSON.parse(event.data);
 
       if (message.type === "ball") {
-        onBall(message.data);
+        const { type, ...ball } = message;
+        // Accept the previous envelope during a rolling backend deployment.
+        onBall(ball.seq === undefined ? message.data : ball);
       }
+      if (message.type === "chat") onChat?.(message.data);
     } catch (error) {
       console.error("Invalid WebSocket message:", error);
     }
   };
 
-  socket.onclose = () => onStatus?.("disconnected");
-  socket.onerror = () => onStatus?.("error");
+  socket.onclose = (event) => {
+    console.warn("WebSocket closed:", event.code, event.reason);
+    onStatus?.("disconnected");
+  };
+
+  socket.onerror = (error) => {
+    console.error("WebSocket error:", error);
+    onStatus?.("error");
+  };
 
   return socket;
 };

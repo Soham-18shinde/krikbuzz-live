@@ -1,26 +1,10 @@
 
 import prisma from "../config/db.js";
 import { generateGeminiText } from "./gemini.service.js";
-
-const userMessageTimes = new Map();
-
-const WINDOW_MS = 10_000;
-const MAX_MESSAGES = 5;
-
-const checkRateLimit = (userId) => {
-  const now = Date.now();
-
-  const recentMessages = (userMessageTimes.get(userId) || [])
-    .filter((timestamp) => now - timestamp < WINDOW_MS);
-
-  if (recentMessages.length >= MAX_MESSAGES) {
-    userMessageTimes.set(userId, recentMessages);
-    throw new Error("CHAT_RATE_LIMIT");
-  }
-
-  recentMessages.push(now);
-  userMessageTimes.set(userId, recentMessages);
-};
+import { createChatLimiter } from "./chat-limiter.js";
+const limiter = createChatLimiter();
+const cleanup = setInterval(limiter.prune, 10000);
+cleanup.unref();
 
 const moderateMessage = async (text) => {
   try {
@@ -98,7 +82,7 @@ export const sendChatMessage = async ({ userId, matchId, text }) => {
     throw new Error("MATCH_NOT_FOUND");
   }
 
-  checkRateLimit(userId);
+  limiter.check(userId);
 
   const moderation = await moderateMessage(cleanText);
 
@@ -141,7 +125,7 @@ export const getChatMessages = async (matchId) => {
         select: { id: true, name: true },
       },
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: { createdAt: "desc" },
     take: 100,
-  });
+  }).then(rows => rows.reverse());
 };

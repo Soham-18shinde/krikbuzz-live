@@ -1,33 +1,16 @@
 import "dotenv/config";
 import prisma from "./config/db.js";
+import { ensureDemoData } from "./services/demo-data.js";
 
-async function seedMatch() {
-  try {
-    const match = await prisma.match.create({
-      data: {
-        teamA: "India",
-        teamB: "Australia",
-        venue: "Melbourne Cricket Ground",
-        status: "LIVE",
-        innings: {
-          create: {
-            number: 1,
-            battingTeam: "India",
-            bowlingTeam: "Australia",
-          },
-        },
-      },
-      include: {
-        innings: true,
-      },
-    });
-
-    console.log(JSON.stringify(match, null, 2));
-  } catch (error) {
-    console.error(error);
-  } finally {
-    await prisma.$disconnect();
-  }
+try {
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('demo')::bigint)::text`;
+    await ensureDemoData(tx);
+  }, { timeout: 30000 });
+  console.log("Demo match is ready.");
+} catch (error) {
+  console.error("Demo seed failed.", error.code || error.message === "DEMO_RESET_REQUIRED" && "DEMO_RESET_REQUIRED" || error.name);
+  process.exitCode = 1;
+} finally {
+  await prisma.$disconnect();
 }
-
-seedMatch();

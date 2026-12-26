@@ -4,7 +4,7 @@ import { Send, MessageCircle } from "lucide-react";
 import { api } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 
-export default function LiveChat({ matchId }) {
+export default function LiveChat({ matchId, incomingChat, connectionStatus }) {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -27,10 +27,12 @@ export default function LiveChat({ matchId }) {
     setLoading(true);
     loadMessages();
 
-    const interval = setInterval(loadMessages, 3000);
+  }, [loadMessages, connectionStatus]);
 
-    return () => clearInterval(interval);
-  }, [loadMessages]);
+  useEffect(() => {
+    if (!incomingChat || incomingChat.matchId !== matchId) return;
+    setMessages(current => current.some(m => m.id === incomingChat.id) ? current : [...current, incomingChat].slice(-100));
+  }, [incomingChat, matchId]);
 
   const sendMessage = async (event) => {
     event.preventDefault();

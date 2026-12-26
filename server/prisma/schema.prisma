@@ -32,8 +32,25 @@ enum ModerationStatus {
 
 enum CommentaryStatus {
   PENDING
+  PROCESSING
   GENERATED
   FAILED
+}
+
+enum ExtraType {
+  WIDE
+  NO_BALL
+  BYE
+  LEG_BYE
+}
+
+enum DismissalType {
+  BOWLED
+  CAUGHT
+  LBW
+  STUMPED
+  RUN_OUT
+  HIT_WICKET
 }
 
 model User {
@@ -62,6 +79,7 @@ model Match {
   balls        Ball[]
   predictions  Prediction[]
   chatMessages ChatMessage[]
+  squad        MatchPlayer[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -71,6 +89,9 @@ model Innings {
   id           String @id @default(cuid())
   matchId      String
   number       Int
+  cycle        Int @default(1)
+  maxOvers     Int @default(20)
+  completed    Boolean @default(false)
   battingTeam  String
   bowlingTeam  String
   runs         Int    @default(0)
@@ -80,7 +101,31 @@ model Innings {
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
   balls Ball[]
 
-  @@unique([matchId, number])
+  @@unique([matchId, cycle, number], map: "Innings_match_cycle_number_key")
+}
+
+model Player {
+  id       String @id
+  name     String
+  squad    MatchPlayer[]
+  striking Ball[] @relation("Striker")
+  waiting  Ball[] @relation("NonStriker")
+  bowling  Ball[] @relation("Bowler")
+  dismissed Ball[] @relation("Dismissed")
+}
+
+model MatchPlayer {
+  matchId     String
+  playerId    String
+  team        String
+  battingOrder Int?
+  bowlingOrder Int?
+  playingXI   Boolean @default(false)
+  captain     Boolean @default(false)
+  keeper      Boolean @default(false)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player Player @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  @@id([matchId, playerId])
 }
 
 model Ball {
@@ -96,6 +141,18 @@ model Ball {
   extras      Int      @default(0)
   isWicket    Boolean  @default(false)
   isLegal     Boolean  @default(true)
+  strikerId   String?
+  nonStrikerId String?
+  bowlerId    String?
+  dismissedId String?
+  extraType   ExtraType?
+  nonBatExtraType ExtraType?
+  dismissalType DismissalType?
+  boundary    Boolean @default(false)
+  striker Player? @relation("Striker", fields: [strikerId], references: [id], onDelete: Restrict)
+  nonStriker Player? @relation("NonStriker", fields: [nonStrikerId], references: [id], onDelete: Restrict)
+  bowlerPlayer Player? @relation("Bowler", fields: [bowlerId], references: [id], onDelete: Restrict)
+  dismissed Player? @relation("Dismissed", fields: [dismissedId], references: [id], onDelete: Restrict)
 
   match    Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
   innings  Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
@@ -112,6 +169,7 @@ model Prediction {
   userId        String
   matchId       String
   inningsNumber Int
+  cycle         Int @default(1)
   overNumber    Int
   bucket        PredictionBucket
   points        Int              @default(0)
@@ -121,8 +179,8 @@ model Prediction {
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, matchId, inningsNumber, overNumber])
-  @@index([matchId, inningsNumber, overNumber])
+  @@unique([userId, matchId, cycle, inningsNumber, overNumber], map: "Prediction_user_match_cycle_over_key")
+  @@index([matchId, cycle, inningsNumber, overNumber], map: "Prediction_match_cycle_over_idx")
 }
 
 model ChatMessage {
@@ -145,8 +203,20 @@ model Commentary {
   ballId    String           @unique
   text      String
   status    CommentaryStatus @default(PENDING)
+  attempts  Int @default(0)
+  nextAttemptAt DateTime @default(now())
+  lockedAt DateTime?
+  errorCode String?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
   ball Ball @relation(fields: [ballId], references: [id], onDelete: Cascade)
+  @@index([status, nextAttemptAt])
+}
+
+model ProviderUsage {
+  id String @id
+  requests Int @default(0)
+  lastRequestAt DateTime?
+  blockedUntil DateTime?
 }

@@ -7,6 +7,9 @@ import chatRoutes from "./routes/chat.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import matchRoutes from "./routes/match.routes.js";
 import { attachWebSocketServer } from "./services/websocket.service.js";
+import { startDemoSimulator, stopDemoSimulator } from "./services/demo-simulator.service.js";
+import prisma from "./config/db.js";
+import { startCommentaryWorker, stopCommentaryWorker } from "./services/commentary.service.js";
 
 const app = express();
 
@@ -26,9 +29,20 @@ const PORT = process.env.PORT || 5000;
 
 const server = createServer(app);
 
-attachWebSocketServer(server);
+const webSocketServer = attachWebSocketServer(server);
 
 server.listen(PORT, () => {
   console.log(`Krikbuzz API running on port ${PORT}`);
-  console.log(`WebSocket endpoint: ws://localhost:${PORT}/ws`);
+  startDemoSimulator();
+  startCommentaryWorker();
 });
+
+const shutdown = () => {
+  stopDemoSimulator();
+  stopCommentaryWorker();
+  for (const client of webSocketServer.clients) client.terminate();
+  webSocketServer.close();
+  server.close(() => { void prisma.$disconnect(); });
+};
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);

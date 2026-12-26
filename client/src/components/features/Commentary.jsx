@@ -9,28 +9,34 @@ export default function Commentary({ matchId }) {
 
   useEffect(() => {
     let active = true;
+    let timer;
 
     const loadCommentary = async () => {
+      let delay = 30000;
       try {
         const data = await api(`/matches/${matchId}/commentary`);
 
         if (active) {
-          setCommentary(data.commentary || []);
+          const rows = data.commentary || [];
+          setCommentary(rows);
+          if (rows.some(row => row.status === "PENDING" || row.status === "PROCESSING")) delay = 10000;
         }
       } catch (error) {
         console.error("Commentary fetch failed:", error);
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setLoading(false);
+          timer = setTimeout(loadCommentary, delay);
+        }
       }
     };
 
     loadCommentary();
 
-    const interval = setInterval(loadCommentary, 5000);
 
     return () => {
       active = false;
-      clearInterval(interval);
+      clearTimeout(timer);
     };
   }, [matchId]);
 
@@ -58,9 +64,9 @@ export default function Commentary({ matchId }) {
 
               <div className="commentary-content">
                 <span className="commentary-status">
-                  {item.status}
+                  {item.status === "GENERATED" ? "AI commentary" : item.status === "FAILED" ? "Unavailable" : item.errorCode ? "Retry scheduled" : "Generating"}
                 </span>
-                <p>{item.text}</p>
+                <p>{item.text || (item.status === "FAILED" ? "Commentary generation failed." : item.errorCode ? "AI commentary is delayed. A retry is scheduled." : "Awaiting AI commentary.")}</p>
               </div>
             </article>
           ))}

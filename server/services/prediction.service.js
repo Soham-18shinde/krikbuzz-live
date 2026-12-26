@@ -1,22 +1,6 @@
 
 import prisma from "../config/db.js";
-
-const BUCKETS = ["RUNS_0_5", "RUNS_6_10", "RUNS_11_PLUS"];
-
-const getBucket = (runs) => {
-  if (runs <= 5) return "RUNS_0_5";
-  if (runs <= 10) return "RUNS_6_10";
-  return "RUNS_11_PLUS";
-};
-
-const getPoints = (predicted, actual) => {
-  if (predicted === actual) return 10;
-
-  const predictedIndex = BUCKETS.indexOf(predicted);
-  const actualIndex = BUCKETS.indexOf(actual);
-
-  return Math.abs(predictedIndex - actualIndex) === 1 ? 3 : 0;
-};
+import { BUCKETS, getBucket, getPoints } from "./prediction-rules.js";
 
 export const submitPrediction = async ({
   userId,
@@ -45,14 +29,19 @@ export const submitPrediction = async ({
       throw new Error("INVALID_OVER");
     }
 
+    const current = await tx.innings.findFirst({
+      where: { matchId }, orderBy: [{ cycle: "desc" }, { number: "desc" }],
+    });
+    const cycle = current?.cycle ?? 1;
     const innings = await tx.innings.findFirst({
       where: {
         matchId,
+        cycle,
         number: inningsNumber,
       },
     });
 
-    if (!innings) {
+    if (!innings || innings.completed || overNumber > innings.maxOvers) {
       throw new Error("INNINGS_NOT_FOUND");
     }
 
@@ -90,6 +79,7 @@ export const submitPrediction = async ({
       data: {
         userId,
         matchId,
+        cycle,
         inningsNumber,
         overNumber,
         bucket,
@@ -143,6 +133,7 @@ export const settleCompletedOver = async (
   const predictions = await tx.prediction.findMany({
     where: {
       matchId: innings.matchId,
+      cycle: innings.cycle,
       inningsNumber: innings.number,
       overNumber: apiOverNumber,
       settledAt: null,

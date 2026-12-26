@@ -2,6 +2,7 @@ import {
   sendChatMessage,
   getChatMessages,
 } from "../services/chat.service.js";
+import { broadcastChat } from "../services/websocket.service.js";
 
 export const createChatMessage = async (req, res) => {
   try {
@@ -10,6 +11,7 @@ export const createChatMessage = async (req, res) => {
       matchId: req.params.id,
       text: req.body.text,
     });
+    broadcastChat(message);
 
     return res.status(201).json({
       message: "Chat message sent successfully",

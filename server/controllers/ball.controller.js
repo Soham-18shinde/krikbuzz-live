@@ -1,8 +1,4 @@
 import {
-  generateBallCommentary,
-} from "../services/commentary.service.js";
-
-import {
   addBall,
   getBallsSince,
 } from "../services/ball.service.js";
@@ -19,7 +15,7 @@ export const getMatchBalls = async (req, res) => {
 
     const balls = await getBallsSince(req.params.id, since);
 
-    res.json(balls);
+    res.json({ balls });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Failed to fetch deliveries" });
@@ -39,8 +35,6 @@ export const simulateDelivery = async (req, res) => {
 
     // Broadcast the saved delivery to connected fans
     broadcastBall(ball);
-    // Generate commentary asynchronously without delaying the response
-    void generateBallCommentary(ball.id);
 
     res.status(201).json({
       message: "Delivery recorded successfully",

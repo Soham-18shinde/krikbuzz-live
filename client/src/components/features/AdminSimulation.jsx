@@ -4,7 +4,7 @@ import { Activity, Send } from "lucide-react";
 import { api } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 
-export default function AdminSimulation({ matchId, inningsId, balls = [] }) {
+export default function AdminSimulation({ matchId, inningsId }) {
   const { user } = useAuth();
 
   const [batter, setBatter] = useState("Rohit Sharma");
@@ -12,7 +12,11 @@ export default function AdminSimulation({ matchId, inningsId, balls = [] }) {
   const [runs, setRuns] = useState("0");
   const [extras, setExtras] = useState("0");
   const [isWicket, setIsWicket] = useState(false);
-  const [isLegal, setIsLegal] = useState(true);
+  const [extraType, setExtraType] = useState("");
+  const [dismissalType, setDismissalType] = useState("BOWLED");
+  const [dismissedEnd, setDismissedEnd] = useState("STRIKER");
+  const [nonBatExtraType, setNonBatExtraType] = useState("");
+  const [boundary, setBoundary] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -35,7 +39,12 @@ export default function AdminSimulation({ matchId, inningsId, balls = [] }) {
           runs: Number(runs),
           extras: Number(extras),
           isWicket,
-          isLegal,
+          isLegal: !["WIDE", "NO_BALL"].includes(extraType),
+          extraType: extraType || null,
+          dismissalType: isWicket ? dismissalType : null,
+          dismissedEnd: isWicket && dismissalType === "RUN_OUT" ? dismissedEnd : undefined,
+          nonBatExtraType: extraType === "NO_BALL" && Number(extras) > 1 ? nonBatExtraType || null : null,
+          boundary,
         }),
       });
 
@@ -43,7 +52,9 @@ export default function AdminSimulation({ matchId, inningsId, balls = [] }) {
       setRuns("0");
       setExtras("0");
       setIsWicket(false);
-      setIsLegal(true);
+      setExtraType("");
+      setNonBatExtraType("");
+      setBoundary(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -109,14 +120,32 @@ export default function AdminSimulation({ matchId, inningsId, balls = [] }) {
           Wicket
         </label>
 
-        <label className="simulation-checkbox">
-          <input
-            type="checkbox"
-            checked={isLegal}
-            onChange={(e) => setIsLegal(e.target.checked)}
-          />
-          Legal delivery
+        <label>Extra type
+          <select value={extraType} onChange={e => {
+            setExtraType(e.target.value); setExtras(e.target.value ? "1" : "0");
+          }}>
+            <option value="">None</option>
+            {["WIDE", "NO_BALL", "BYE", "LEG_BYE"].map(v => <option key={v} value={v}>{v.replaceAll("_", " ")}</option>)}
+          </select>
         </label>
+        {isWicket && <label>Dismissal
+          <select value={dismissalType} onChange={e => setDismissalType(e.target.value)}>
+            {["BOWLED", "CAUGHT", "LBW", "STUMPED", "RUN_OUT", "HIT_WICKET"].map(v =>
+              <option key={v} value={v}>{v.replaceAll("_", " ")}</option>)}
+          </select>
+        </label>}
+        {isWicket && dismissalType === "RUN_OUT" && <label>Dismissed end
+          <select value={dismissedEnd} onChange={e => setDismissedEnd(e.target.value)}>
+            <option value="STRIKER">Striker</option><option value="NON_STRIKER">Non-striker</option>
+          </select>
+        </label>}
+        {extraType === "NO_BALL" && Number(extras) > 1 && <label>Additional extras
+          <select value={nonBatExtraType} onChange={e => setNonBatExtraType(e.target.value)}>
+            <option value="">Select type</option><option value="BYE">Byes</option><option value="LEG_BYE">Leg-byes</option>
+          </select>
+        </label>}
+        <label className="simulation-checkbox"><input type="checkbox" checked={boundary}
+          onChange={e => setBoundary(e.target.checked)} /> Boundary</label>
 
         {message && <p className="success-message">{message}</p>}
         {error && <p className="error-message">{error}</p>}
