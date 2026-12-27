@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { applyDelivery, createInningsState, currentBowler, overs, replayInnings, nextDemoInnings } from "../services/cricket-engine.js";
 import { validateCommentary } from "../services/commentary-format.js";
-import { BUCKETS, getBucket, getPoints } from "../services/prediction-rules.js";
+import { BUCKETS, getBucket, getPoints, nextEligibleOver, normalizeBucket, readPredictionInput } from "../services/prediction-rules.js";
 import { createChatLimiter } from "../services/chat-limiter.js";
 import { configuredProviders } from "../services/llm-provider.js";
 
@@ -76,6 +76,24 @@ test("prediction bucket boundaries and adjacent scoring", () => {
   assert.equal(getPoints(BUCKETS[0], BUCKETS[0]), 10);
   assert.equal(getPoints(BUCKETS[0], BUCKETS[1]), 3);
   assert.equal(getPoints(BUCKETS[0], BUCKETS[2]), 0);
+});
+
+test("assignment bucket values map to stored prediction buckets", () => {
+  assert.deepEqual(["0-5", "6-10", "11+"].map(normalizeBucket), BUCKETS);
+  assert.deepEqual(BUCKETS.map(normalizeBucket), BUCKETS);
+  assert.equal(normalizeBucket("invalid"), "invalid");
+  assert.deepEqual(readPredictionInput({ innings: 1, over: 2, bucket: "6-10" }),
+    { inningsNumber: 1, overNumber: 2, bucket: "RUNS_6_10" });
+  assert.deepEqual(readPredictionInput({ inningsNumber: 1, overNumber: 2, bucket: "RUNS_6_10" }),
+    { inningsNumber: 1, overNumber: 2, bucket: "RUNS_6_10" });
+});
+
+test("only the next over is eligible, including after an illegal first delivery", () => {
+  assert.equal(nextEligibleOver(0, false), 1);
+  assert.equal(nextEligibleOver(0, true), 2);
+  assert.equal(nextEligibleOver(5, true), 2);
+  assert.equal(nextEligibleOver(6, false), 2);
+  assert.equal(nextEligibleOver(6, true), 3);
 });
 
 test("chat allows five attempts per user per rolling window", () => {

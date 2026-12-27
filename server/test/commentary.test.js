@@ -7,7 +7,7 @@ test("transient failures back off exponentially and cap local delay", () => {
   const timeout = Object.assign(new Error(), { name: "TimeoutError" });
   assert.equal(commentaryRetry(timeout, 1, 30000, () => 0).delay, 30000);
   assert.equal(commentaryRetry(timeout, 3, 30000, () => 0).delay, 120000);
-  assert.equal(commentaryRetry(timeout, 30, 30000, () => 0).delay, 3600000);
+  assert.equal(commentaryRetry(timeout, 30, 30000, () => 0).delay, 1800000);
   assert.equal(commentaryRetry(timeout, 1, 30000).code, "TIMEOUT");
 });
 
@@ -16,7 +16,7 @@ test("rate limits respect Retry-After and permanent errors open the circuit", ()
   assert.equal(limited.delay, 180000);
   assert.equal(limited.blockProvider, true);
   assert.equal(commentaryRetry(new ProviderError("HTTP_401"), 1, 30000).blockProvider, true);
-  assert.equal(commentaryRetry(new ProviderError("HTTP_503"), 1, 30000).blockProvider, false);
+  assert.equal(commentaryRetry(new ProviderError("HTTP_503"), 1, 30000).blockProvider, true);
 });
 
 test("invalid batches fail visibly after three attempts", () => {

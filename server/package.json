@@ -4,14 +4,16 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/cricket.test.js test/websocket.test.js test/commentary.test.js",
+    "test": "node --test test/cricket.test.js test/websocket.test.js test/commentary.test.js test/grounding.test.js test/realtime-bus.test.js test/innings-summary.test.js",
+    "test:db": "node --test test/prediction-db.test.js",
+    "test:ws-load": "node load-test-ws.mjs",
     "seed:demo": "node seed-match.js",
     "reset:demo": "node reset-demo.js --confirm-demo-reset",
     "inspect:neon-demo": "node repair-neon-demo.js",
     "repair:neon-demo": "node repair-neon-demo.js --confirm-neon-demo-repair",
-  "start": "node index.js",
-  "dev": "nodemon index.js"
-},
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -25,6 +27,7 @@
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
+    "redis": "^6.4.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {

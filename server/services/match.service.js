@@ -44,5 +44,9 @@ export const getMatchById = async (matchId) => {
   const lastBall = firstBall ? null : await prisma.ball.findFirst({
     where: { matchId }, orderBy: { seq: "desc" }, select: { seq: true },
   });
-  return { ...match, initialSince: firstBall ? firstBall.seq - 1 : lastBall?.seq ?? 0 };
+  const scorecardInnings = await prisma.innings.findMany({
+    where: { matchId }, orderBy: [{ cycle: "desc" }, { number: "desc" }], take: 40,
+    select: { id: true, cycle: true, number: true, battingTeam: true },
+  });
+  return { ...match, scorecardInnings, initialSince: firstBall ? firstBall.seq - 1 : lastBall?.seq ?? 0 };
 };

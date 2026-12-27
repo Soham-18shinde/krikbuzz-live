@@ -3,10 +3,11 @@ import {
   submitPrediction,
   getLeaderboard,
 } from "../services/prediction.service.js";
+import { readPredictionInput } from "../services/prediction-rules.js";
 
 export const createPrediction = async (req, res) => {
   try {
-    const { inningsNumber, overNumber, bucket } = req.body;
+    const { inningsNumber, overNumber, bucket } = readPredictionInput(req.body ?? {});
 
     if (
       inningsNumber === undefined ||
@@ -14,7 +15,7 @@ export const createPrediction = async (req, res) => {
       !bucket
     ) {
       return res.status(400).json({
-        message: "inningsNumber, overNumber and bucket are required",
+        message: "innings, over and bucket are required",
       });
     }
 

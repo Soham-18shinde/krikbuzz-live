@@ -1,19 +1,19 @@
 
 import { useMemo, useState } from "react";
 import { api } from "../../services/api";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 const buckets = [
-  { value: "RUNS_0_5", label: "0–5 runs" },
-  { value: "RUNS_6_10", label: "6–10 runs" },
-  { value: "RUNS_11_PLUS", label: "11+ runs" },
+  { value: "0-5", label: "0–5 runs" },
+  { value: "6-10", label: "6–10 runs" },
+  { value: "11+", label: "11+ runs" },
 ];
 
 export default function Predictions({ matchId, inningsNumber, inningsId, balls }) {
   const { user } = useAuth();
-  const [bucket, setBucket] = useState("RUNS_6_10");
+  const [bucket, setBucket] = useState("6-10");
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [submission, setSubmission] = useState(null);
   const [error, setError] = useState("");
 
   const overNumber = useMemo(() => {
@@ -21,6 +21,8 @@ export default function Predictions({ matchId, inningsNumber, inningsId, balls }
     const started = balls.some(b => b.inningsId === inningsId && b.overNumber === Math.floor(legal / 6));
     return Math.floor(legal / 6) + (started ? 2 : 1);
   }, [balls, inningsId]);
+  const submitted = submission?.inningsId === inningsId && submission?.overNumber === overNumber;
+  const message = submitted ? `Prediction submitted for over ${overNumber}.` : "";
 
   const submit = async () => {
     if (!user) {
@@ -30,19 +32,18 @@ export default function Predictions({ matchId, inningsNumber, inningsId, balls }
 
     setLoading(true);
     setError("");
-    setMessage("");
 
     try {
       await api(`/matches/${matchId}/predictions`, {
         method: "POST",
         body: JSON.stringify({
-          inningsNumber,
-          overNumber,
+          innings: inningsNumber,
+          over: overNumber,
           bucket,
         }),
       });
 
-      setMessage(`Prediction submitted for over ${overNumber}.`);
+      setSubmission({ inningsId, overNumber });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -74,7 +75,6 @@ export default function Predictions({ matchId, inningsNumber, inningsId, balls }
             }`}
             onClick={() => {
               setBucket(option.value);
-              setMessage("");
             }}
           >
             {option.label}

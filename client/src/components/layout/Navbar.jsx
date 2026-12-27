@@ -10,8 +10,8 @@ import {
   X,
 } from "lucide-react";
 
-import { useAuth } from "../../context/AuthContext";
-import { useTheme } from "../../context/ThemeContext";
+import { useAuth } from "../../context/auth-context";
+import { useTheme } from "../../context/theme-context";
 
 export default function Navbar() {
   const { user, logout } = useAuth();

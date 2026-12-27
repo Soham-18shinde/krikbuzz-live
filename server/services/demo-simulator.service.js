@@ -1,6 +1,6 @@
 import prisma from "../config/db.js";
 import { addBallInTransaction } from "./ball.service.js";
-import { broadcastBall } from "./websocket.service.js";
+import { publishBall } from "./websocket.service.js";
 import { ensureDemoData } from "./demo-data.js";
 import { nextDemoInnings } from "./cricket-engine.js";
 
@@ -15,7 +15,8 @@ function outcome() {
   if (roll < 0.065) return { extraType: "NO_BALL", extras: 1 };
   if (roll < 0.08) return { extraType: "BYE", extras: 1 };
   if (roll < 0.09) return { extraType: "LEG_BYE", extras: 1 };
-  const runs = [0, 0, 0, 1, 1, 1, 2, 3, 4, 4, 6][Math.floor(Math.random() * 11)];
+  const scores = [0, 0, 0, 1, 1, 1, 2, 3, 4, 4, 6];
+  const runs = scores[Math.floor(Math.random() * scores.length)];
   return { runs, boundary: runs === 4 || runs === 6 };
 }
 
@@ -35,7 +36,7 @@ async function tick() {
     }
     return addBallInTransaction(tx, "demo", innings.id, outcome());
   }, { timeout: 30000 });
-  if (ball) broadcastBall(ball);
+  if (ball) publishBall(ball);
 }
 
 export function startDemoSimulator() {

@@ -6,7 +6,8 @@ import { createServer } from "node:http";
 import chatRoutes from "./routes/chat.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import matchRoutes from "./routes/match.routes.js";
-import { attachWebSocketServer } from "./services/websocket.service.js";
+import { attachWebSocketServer, broadcastBall, broadcastChatLocal } from "./services/websocket.service.js";
+import { startRealtimeBus, stopRealtimeBus } from "./services/realtime-bus.js";
 import { startDemoSimulator, stopDemoSimulator } from "./services/demo-simulator.service.js";
 import prisma from "./config/db.js";
 import { startCommentaryWorker, stopCommentaryWorker } from "./services/commentary.service.js";
@@ -35,11 +36,13 @@ server.listen(PORT, () => {
   console.log(`Krikbuzz API running on port ${PORT}`);
   startDemoSimulator();
   startCommentaryWorker();
+  startRealtimeBus({ onBall: broadcastBall, onChat: broadcastChatLocal });
 });
 
 const shutdown = () => {
   stopDemoSimulator();
   stopCommentaryWorker();
+  stopRealtimeBus();
   for (const client of webSocketServer.clients) client.terminate();
   webSocketServer.close();
   server.close(() => { void prisma.$disconnect(); });

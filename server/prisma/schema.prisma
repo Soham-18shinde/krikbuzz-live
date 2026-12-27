@@ -100,8 +100,24 @@ model Innings {
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
   balls Ball[]
+  summary InningsSummary?
 
   @@unique([matchId, cycle, number], map: "Innings_match_cycle_number_key")
+}
+
+model InningsSummary {
+  inningsId     String           @id
+  text          String           @default("")
+  status        CommentaryStatus @default(PENDING)
+  attempts      Int              @default(0)
+  nextAttemptAt DateTime         @default(now())
+  lockedAt      DateTime?
+  errorCode     String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  innings Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  @@index([status, nextAttemptAt])
 }
 
 model Player {

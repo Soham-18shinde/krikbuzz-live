@@ -20,6 +20,7 @@ export const createChatMessage = async (req, res) => {
   } catch (error) {
     const errors = {
       CHAT_RATE_LIMIT: [429, "You can send only 5 messages every 10 seconds"],
+      CHAT_LIMITER_UNAVAILABLE: [503, "Chat is temporarily unavailable"],
       INVALID_CHAT_MESSAGE: [400, "Message must contain 1–500 characters"],
       MATCH_NOT_FOUND: [404, "Match not found"],
       CHAT_BLOCKED: [422, "Message blocked by content moderation"],

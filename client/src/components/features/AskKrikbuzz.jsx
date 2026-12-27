@@ -1,6 +1,6 @@
 
-import { useState } from "react";
-import { Bot, Send, User } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bot, Mic, Send, User, Volume2 } from "lucide-react";
 import { api } from "../../services/api";
 
 const suggestions = [
@@ -15,6 +15,33 @@ export default function AskKrikbuzz({ matchId }) {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [listening, setListening] = useState(false);
+  const recognition = useRef(null);
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+
+  useEffect(() => () => {
+    recognition.current?.abort();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
+  const toggleVoice = () => {
+    if (listening) { recognition.current?.stop(); return; }
+    const session = new SpeechRecognition();
+    recognition.current = session;
+    session.lang = "en-IN";
+    session.interimResults = false;
+    session.onresult = event => setQuestion(event.results[0][0].transcript.slice(0, 300));
+    session.onerror = () => { setListening(false); setError("Voice input is unavailable. Please type your question."); };
+    session.onend = () => setListening(false);
+    try { session.start(); setListening(true); setError(""); }
+    catch { setListening(false); setError("Voice input is unavailable. Please type your question."); }
+  };
+
+  const speak = text => {
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  };
 
   const askQuestion = async (text) => {
     const value = text.trim();
@@ -73,7 +100,7 @@ export default function AskKrikbuzz({ matchId }) {
         ))}
       </div>
 
-      <div className="ask-messages">
+      <div className="ask-messages" aria-live="polite">
         {messages.length === 0 && (
           <div className="ask-empty">
             <Bot size={28} />
@@ -95,6 +122,8 @@ export default function AskKrikbuzz({ matchId }) {
             </span>
 
             <p>{message.text}</p>
+            {message.role === "assistant" && canSpeak && <button type="button" className="ask-speak"
+              onClick={() => speak(message.text)} aria-label="Read answer aloud"><Volume2 size={16} /></button>}
           </div>
         ))}
 
@@ -117,6 +146,7 @@ export default function AskKrikbuzz({ matchId }) {
       >
         <input
           type="text"
+          aria-label="Ask about this match"
           placeholder="Ask about this match..."
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
@@ -132,6 +162,13 @@ export default function AskKrikbuzz({ matchId }) {
           <Send size={17} />
         </button>
       </form>
+      {(SpeechRecognition || canSpeak) && <div className="ask-voice-controls">
+        {SpeechRecognition && <button type="button" onClick={toggleVoice} disabled={loading} aria-pressed={listening}>
+          <Mic size={15} /> {listening ? "Stop listening" : "Voice input"}
+        </button>}
+        {canSpeak && <button type="button" onClick={() => window.speechSynthesis.cancel()}>Stop playback</button>}
+        {SpeechRecognition && <small>Voice input may use your browser’s online speech service.</small>}
+      </div>}
     </section>
   );
 }

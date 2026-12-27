@@ -1,9 +1,46 @@
 import prisma from "../config/db.js";
 import { getScorecard } from "./scorecard.service.js";
+import { configuredProviders } from "./llm-provider.js";
+import { answerWithProvider, matchSnapshot } from "./ask-grounding.js";
 
 const fallback = { answer: "I can answer questions about the recorded score, wickets, overs, current batters, top scorer and bowling figures.", grounded: true };
+let requests = [];
+let inFlight = 0;
 
 export async function askMatchQuestion(matchId, question) {
+  if (typeof question !== "string" || !question.trim() || question.length > 300) throw new Error("INVALID_QUESTION");
+  const provider = configuredProviders()[0];
+  const now = Date.now();
+  requests = requests.filter(time => now - time < 60000);
+  if (!provider || requests.length >= 10 || inFlight >= 2) return answerKnownQuestion(matchId, question);
+
+  let card;
+  try { card = await getScorecard(matchId); }
+  catch (error) {
+    if (error.message === "INNINGS_NOT_FOUND") return answerKnownQuestion(matchId, question);
+    throw error;
+  }
+  if (!card.available) return answerKnownQuestion(matchId, question);
+  const recent = await prisma.ball.findMany({
+    where: { inningsId: card.innings.id }, orderBy: { seq: "desc" }, take: 12,
+  });
+  // Reserve after the database reads so concurrent callers cannot exceed the limit.
+  const reservedAt = Date.now();
+  requests = requests.filter(time => reservedAt - time < 60000);
+  if (requests.length >= 10 || inFlight >= 2) return answerKnownQuestion(matchId, question);
+  requests.push(reservedAt);
+  inFlight++;
+  try {
+    const answer = await answerWithProvider(question.trim(), matchSnapshot(card, recent), provider);
+    return answer ? { answer, grounded: true } : fallback;
+  } catch {
+    return answerKnownQuestion(matchId, question);
+  } finally {
+    inFlight--;
+  }
+}
+
+async function answerKnownQuestion(matchId, question) {
   if (typeof question !== "string" || !question.trim() || question.length > 300) throw new Error("INVALID_QUESTION");
   const match = await prisma.match.findUnique({ where: { id: matchId }, include: {
     innings: { orderBy: [{ cycle: "asc" }, { number: "asc" }] },

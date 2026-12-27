@@ -17,7 +17,8 @@ export const connectToMatch = (matchId, since, onBall, onStatus, onChat) => {
       const message = JSON.parse(event.data);
 
       if (message.type === "ball") {
-        const { type, ...ball } = message;
+        const ball = { ...message };
+        delete ball.type;
         // Accept the previous envelope during a rolling backend deployment.
         onBall(ball.seq === undefined ? message.data : ball);
       }

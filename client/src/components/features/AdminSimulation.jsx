@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Activity, Send } from "lucide-react";
 import { api } from "../../services/api";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 export default function AdminSimulation({ matchId, inningsId }) {
   const { user } = useAuth();

@@ -2,19 +2,25 @@ import { useEffect, useState } from "react";
 import { api } from "../services/api";
 import { connectToMatch } from "../services/websocket";
 
+const emptySession = (matchId, since) => ({
+  matchId, since, balls: [], connectionStatus: "disconnected", loading: true, incomingChats: [],
+});
+
 export default function useLiveMatch(matchId, initialSince = 0) {
-  const [balls, setBalls] = useState([]);
-  const [connectionStatus, setConnectionStatus] = useState("disconnected");
-  const [loading, setLoading] = useState(true);
-  const [incomingChat, setIncomingChat] = useState(null);
+  const [session, setSession] = useState(null);
 
   useEffect(() => {
     if (!matchId || initialSince === null) return;
     let active = true, last = initialSince, socket = null, timer = null, retries = 0, recovering = false;
     const pending = new Map();
-    setBalls([]);
-    setLoading(true);
-    setIncomingChat(null);
+    const update = change => {
+      if (!active) return;
+      setSession(current => {
+        const state = current?.matchId === matchId && current.since === initialSince
+          ? current : emptySession(matchId, initialSince);
+        return { ...state, ...change(state) };
+      });
+    };
 
     const receive = entries => {
       if (!active) return;
@@ -25,7 +31,7 @@ export default function useLiveMatch(matchId, initialSince = 0) {
         pending.delete(last);
         ready.push(ball);
       }
-      if (ready.length) setBalls(current => [...current, ...ready]);
+      if (ready.length) update(state => ({ balls: [...state.balls, ...ready] }));
     };
 
     const recover = async () => {
@@ -47,12 +53,14 @@ export default function useLiveMatch(matchId, initialSince = 0) {
         if (pending.size) void recover();
       }, status => {
         if (!active) return;
-        setConnectionStatus(status);
+        update(() => ({ connectionStatus: status }));
         if (status === "connected") retries = 0;
         if (status === "disconnected" && !timer) {
           timer = setTimeout(() => { timer = null; connect(); }, Math.min(1000 * 2 ** retries++, 10000));
         }
-      }, message => { if (active) setIncomingChat(message); });
+      }, message => update(state => ({
+        incomingChats: [...state.incomingChats.filter(m => m.id !== message.id), message].slice(-100),
+      })));
     };
 
     const start = async () => {
@@ -60,7 +68,7 @@ export default function useLiveMatch(matchId, initialSince = 0) {
         const data = await api(`/matches/${matchId}/balls?since=${initialSince}`);
         receive(data.balls);
       } catch { /* WebSocket replay can recover the history. */ }
-      if (active) { setLoading(false); connect(); }
+      if (active) { update(() => ({ loading: false })); connect(); }
     };
     void start();
     return () => {
@@ -71,5 +79,7 @@ export default function useLiveMatch(matchId, initialSince = 0) {
     };
   }, [matchId, initialSince]);
 
-  return { balls, connectionStatus, loading, incomingChat, lastSeq: balls.at(-1)?.seq ?? 0 };
+  const state = session?.matchId === matchId && session.since === initialSince
+    ? session : emptySession(matchId, initialSince);
+  return { ...state, incomingChat: state.incomingChats.at(-1) ?? null, lastSeq: state.balls.at(-1)?.seq ?? 0 };
 }

@@ -19,6 +19,9 @@ export async function getScorecard(matchId, cycle, number) {
   const target = innings.number === 2 && first?.completed ? first.runs + 1 : null;
   const available = match.squad.filter(p => p.playingXI).length === 22;
   if (!available) return { innings, available: false, reason: "Detailed player records were not recorded for this match." };
+  const summary = innings.completed ? await prisma.inningsSummary.findUnique({
+    where: { inningsId: innings.id }, select: { status: true, text: true },
+  }) : null;
   const state = replayInnings(match.squad, innings, balls, target);
   const names = Object.fromEntries(match.squad.map(p => [p.playerId, p.player.name]));
   const batting = state.batting.map(p => ({
@@ -36,7 +39,7 @@ export async function getScorecard(matchId, cycle, number) {
   }
   return {
     available: true, innings, batting, bowling, extras: state.extras, total: state.runs,
-    wickets: state.wickets, overs: overs(state.legalBalls), target, result,
+    wickets: state.wickets, overs: overs(state.legalBalls), target, result, summary,
     runRate: state.legalBalls ? (state.runs * 6 / state.legalBalls).toFixed(2) : "—",
     requiredRunRate: target && !state.completed && state.legalBalls < innings.maxOvers * 6
       ? (Math.max(0, target - state.runs) * 6 / (innings.maxOvers * 6 - state.legalBalls)).toFixed(2) : null,

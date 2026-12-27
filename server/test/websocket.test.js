@@ -118,3 +118,19 @@ test("flat ball payload survives reconnect, replay and innings rollover", async 
   assert.deepEqual(second.messages, history.slice(2).map(ball => ({ type: "ball", ...ball })));
   assert.ok(second.messages.every(m => m.type === "ball" && Number.isInteger(m.seq) && !("data" in m)));
 });
+
+test("oversized queued output disconnects a slow consumer for replay", async t => {
+  const server = createServer();
+  const wss = attachWebSocketServer(server, { getHistory: async () => [] });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}/ws?matchId=slow-test&since=0`);
+  t.after(async () => {
+    ws.terminate();
+    await new Promise(resolve => wss.close(resolve));
+    await new Promise(resolve => server.close(resolve));
+  });
+  await until(() => ws.readyState === WebSocket.OPEN);
+  const closed = new Promise(resolve => ws.once("close", code => resolve(code)));
+  broadcastBall({ matchId: "slow-test", seq: 1, text: "x".repeat(1024 * 1024) });
+  assert.equal(await closed, 1013);
+});

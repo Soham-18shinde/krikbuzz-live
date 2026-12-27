@@ -66,6 +66,12 @@
   color: var(--text); border-bottom-color: var(--accent);
 }
 .match-tab-content { display: grid; gap: 18px; }
+.ask-voice-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.ask-voice-controls button, .ask-speak {
+  display: inline-flex; align-items: center; gap: 5px; color: var(--muted-strong);
+  border: 1px solid var(--border); background: transparent; padding: 5px 8px; border-radius: 4px;
+}
+.ask-voice-controls button:focus-visible, .ask-speak:focus-visible { outline: 2px solid var(--accent); }
 .scorecard-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: clamp(16px, 3vw, 28px); }
 .sheet-heading label { display: grid; gap: 4px; font-size: 12px; color: var(--muted-strong); }
 .sheet-heading select { padding: 7px; color: var(--text); background: var(--input-bg); border: 1px solid var(--border); }

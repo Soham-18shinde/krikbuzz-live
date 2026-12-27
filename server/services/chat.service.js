@@ -2,6 +2,7 @@
 import prisma from "../config/db.js";
 import { generateGeminiText } from "./gemini.service.js";
 import { createChatLimiter } from "./chat-limiter.js";
+import { takeSharedChatSlot } from "./realtime-bus.js";
 const limiter = createChatLimiter();
 const cleanup = setInterval(limiter.prune, 10000);
 cleanup.unref();
@@ -82,7 +83,7 @@ export const sendChatMessage = async ({ userId, matchId, text }) => {
     throw new Error("MATCH_NOT_FOUND");
   }
 
-  limiter.check(userId);
+  if (!(await takeSharedChatSlot(userId))) limiter.check(userId);
 
   const moderation = await moderateMessage(cleanText);
 

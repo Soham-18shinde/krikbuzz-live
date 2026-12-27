@@ -39,7 +39,8 @@ export async function addBallInTransaction(tx, matchId, inningsId, delivery) {
     legalBalls: { increment: Number(data.isLegal) }, completed,
   } });
   await tx.commentary.create({ data: { ballId: ball.id, text: "", status: "PENDING" } });
-  await settleCompletedOver(tx, inningsId, ball.overNumber);
+  if (completed) await tx.inningsSummary.create({ data: { inningsId } });
+  await settleCompletedOver(tx, inningsId, ball.overNumber, completed);
   return ball;
 }
 

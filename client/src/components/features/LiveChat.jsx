@@ -1,38 +1,35 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Send, MessageCircle } from "lucide-react";
 import { api } from "../../services/api";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
-export default function LiveChat({ matchId, incomingChat, connectionStatus }) {
+export default function LiveChat({ matchId, incomingChats = [], connectionStatus }) {
   const { user } = useAuth();
-  const [messages, setMessages] = useState([]);
+  const [history, setHistory] = useState(null);
+  const [sentMessages, setSentMessages] = useState([]);
   const [text, setText] = useState("");
-  const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const loadMessages = useCallback(async () => {
-    try {
-      const result = await api(`/matches/${matchId}/chat`);
-      setMessages(result.messages || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    let active = true;
+    api(`/matches/${matchId}/chat`).then(result => {
+      if (active) setHistory(result.messages || []);
+    }).catch(err => {
+      if (active) { setError(err.message); setHistory(previous => previous ?? []); }
+    });
+    return () => { active = false; };
+  }, [matchId, connectionStatus]);
+
+  const messages = useMemo(() => {
+    const byId = new Map();
+    for (const message of [...(history || []), ...incomingChats, ...sentMessages]) {
+      if (message.matchId === matchId) byId.set(message.id, message);
     }
-  }, [matchId]);
-
-  useEffect(() => {
-    setLoading(true);
-    loadMessages();
-
-  }, [loadMessages, connectionStatus]);
-
-  useEffect(() => {
-    if (!incomingChat || incomingChat.matchId !== matchId) return;
-    setMessages(current => current.some(m => m.id === incomingChat.id) ? current : [...current, incomingChat].slice(-100));
-  }, [incomingChat, matchId]);
+    return [...byId.values()].sort((a, b) =>
+      new Date(a.createdAt) - new Date(b.createdAt) || a.id.localeCompare(b.id)).slice(-100);
+  }, [history, incomingChats, sentMessages, matchId]);
 
   const sendMessage = async (event) => {
     event.preventDefault();
@@ -49,13 +46,7 @@ export default function LiveChat({ matchId, incomingChat, connectionStatus }) {
         body: JSON.stringify({ text: cleanText }),
       });
 
-      setMessages((current) => {
-        const exists = current.some(
-          (message) => message.id === result.data.id
-        );
-
-        return exists ? current : [...current, result.data];
-      });
+      setSentMessages(current => [...current, result.data].slice(-100));
 
       setText("");
     } catch (err) {
@@ -76,7 +67,7 @@ export default function LiveChat({ matchId, incomingChat, connectionStatus }) {
       </div>
 
       <div className="chat-messages" aria-live="polite">
-        {loading ? (
+        {!history ? (
           <p>Loading messages...</p>
         ) : messages.length === 0 ? (
           <p className="chat-empty">

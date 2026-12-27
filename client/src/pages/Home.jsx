@@ -12,12 +12,10 @@ export default function Home() {
   const [error, setError] = useState("");
 
   const loadMatches = async () => {
-    setLoading(true);
-    setError("");
-
     try {
       const data = await api("/matches");
       setMatches(data);
+      setError("");
     } catch (err) {
       setError(err.message || "Unable to load matches.");
     } finally {
@@ -26,8 +24,20 @@ export default function Home() {
   };
 
   useEffect(() => {
-    loadMatches();
+    let active = true;
+    api("/matches").then(data => {
+      if (active) { setMatches(data); setError(""); }
+    }).catch(err => {
+      if (active) setError(err.message || "Unable to load matches.");
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, []);
+
+  const refresh = () => {
+    setLoading(true);
+    setError("");
+    void loadMatches();
+  };
 
   const liveMatches = matches.filter((match) => match.status === "LIVE");
   const otherMatches = matches.filter((match) => match.status !== "LIVE");
@@ -132,7 +142,7 @@ export default function Home() {
 
             <button
               className="home-v2-refresh"
-              onClick={loadMatches}
+              onClick={refresh}
               disabled={loading}
               aria-label="Refresh matches"
             >
@@ -148,7 +158,7 @@ export default function Home() {
           {error && (
             <div className="home-v2-error">
               <p>{error}</p>
-              <button onClick={loadMatches}>Try again</button>
+              <button onClick={refresh}>Try again</button>
             </div>
           )}
 

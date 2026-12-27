@@ -1,9 +1,31 @@
 
 import { WebSocketServer, WebSocket } from "ws";
+import { publishRealtime } from "./realtime-bus.js";
 const getBallsSince = async (...args) => (await import("./ball.service.js")).getBallsSince(...args);
 
 const matchClients = new Map();
 const ballEvent = ball => JSON.stringify({ type: "ball", ...ball });
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+const MAX_PENDING_BALLS = 1000;
+const MAX_PENDING_CHAT = 100;
+
+function closeSlowClient(ws) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  ws.close(1013, "Reconnect to resume deliveries");
+  const timeout = setTimeout(() => ws.terminate(), 1000);
+  timeout.unref();
+  ws.once("close", () => clearTimeout(timeout));
+}
+
+function sendEvent(ws, event) {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  if (ws.bufferedAmount + Buffer.byteLength(event) > MAX_BUFFERED_BYTES) {
+    closeSlowClient(ws);
+    return false;
+  }
+  ws.send(event);
+  return true;
+}
 
 export const attachWebSocketServer = (server, { getHistory = getBallsSince } = {}) => {
   const wss = new WebSocketServer({ noServer: true });
@@ -73,11 +95,7 @@ export const attachWebSocketServer = (server, { getHistory = getBallsSince } = {
 
 
     const sendBall = (ball) => {
-      if (ws.readyState !== WebSocket.OPEN) return;
-
-      ws.send(ballEvent(ball));
-
-      client.lastSent = ball.seq;
+      if (sendEvent(ws, ballEvent(ball))) client.lastSent = ball.seq;
     };
 
     const flushPending = () => {
@@ -95,6 +113,7 @@ export const attachWebSocketServer = (server, { getHistory = getBallsSince } = {
       const history = await getHistory(matchId, since);
 
       for (const ball of history) {
+        if (ws.readyState !== WebSocket.OPEN) return;
         if (ball.seq > client.lastSent) {
           sendBall(ball);
         }
@@ -110,7 +129,7 @@ export const attachWebSocketServer = (server, { getHistory = getBallsSince } = {
       client.replaying = false;
       flushPending();
       for (const event of client.pendingEvents) {
-        if (ws.readyState === WebSocket.OPEN) ws.send(event);
+        if (!sendEvent(ws, event)) break;
       }
       client.pendingEvents = [];
 
@@ -124,15 +143,27 @@ export const attachWebSocketServer = (server, { getHistory = getBallsSince } = {
   return wss;
 };
 
-export function broadcastChat(message) {
+export function broadcastChatLocal(message) {
   const clients = matchClients.get(message.matchId);
   if (!clients) return;
   const event = JSON.stringify({ type: "chat", data: message });
   for (const client of clients) {
     if (client.ws.readyState !== WebSocket.OPEN) continue;
-    if (client.replaying) client.pendingEvents.push(event);
-    else client.ws.send(event);
+    if (client.replaying) {
+      if (client.pendingEvents.length >= MAX_PENDING_CHAT) closeSlowClient(client.ws);
+      else client.pendingEvents.push(event);
+    } else sendEvent(client.ws, event);
   }
+}
+
+export function broadcastChat(message) {
+  broadcastChatLocal(message);
+  publishRealtime("chat", message);
+}
+
+export function publishBall(ball) {
+  broadcastBall(ball);
+  publishRealtime("ball", ball);
 }
 
 export const broadcastBall = (ball) => {
@@ -144,6 +175,10 @@ export const broadcastBall = (ball) => {
     if (client.ws.readyState !== WebSocket.OPEN) continue;
     if (ball.seq <= client.lastSent) continue;
 
+    if (!client.pending.has(ball.seq) && client.pending.size >= MAX_PENDING_BALLS) {
+      closeSlowClient(client.ws);
+      continue;
+    }
     client.pending.set(ball.seq, ball);
 
     if (!client.replaying) {
@@ -153,8 +188,7 @@ export const broadcastBall = (ball) => {
 
         client.pending.delete(nextSeq);
 
-        client.ws.send(ballEvent(nextBall));
-
+        if (!sendEvent(client.ws, ballEvent(nextBall))) break;
         client.lastSent = nextSeq;
       }
     }

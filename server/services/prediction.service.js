@@ -1,6 +1,6 @@
 
 import prisma from "../config/db.js";
-import { BUCKETS, getBucket, getPoints } from "./prediction-rules.js";
+import { BUCKETS, getBucket, getPoints, nextEligibleOver } from "./prediction-rules.js";
 
 export const submitPrediction = async ({
   userId,
@@ -41,7 +41,7 @@ export const submitPrediction = async ({
       },
     });
 
-    if (!innings || innings.completed || overNumber > innings.maxOvers) {
+    if (!innings || innings.completed || !current || innings.id !== current.id || overNumber > innings.maxOvers) {
       throw new Error("INNINGS_NOT_FOUND");
     }
 
@@ -58,22 +58,19 @@ export const submitPrediction = async ({
       throw new Error("MATCH_NOT_LIVE");
     }
 
-    // Database overNumber is zero-based.
-    // API overNumber is one-based.
-    const dbOverNumber = overNumber - 1;
-
-    // Any delivery, including an illegal delivery, locks the over.
+    // An illegal delivery also starts the current over.
+    const currentOver = Math.floor(current.legalBalls / 6);
     const existingBall = await tx.ball.findFirst({
       where: {
         inningsId: innings.id,
-        overNumber: dbOverNumber,
+        overNumber: currentOver,
       },
       select: { id: true },
     });
 
-    if (existingBall) {
-      throw new Error("PREDICTION_LOCKED");
-    }
+    const eligible = nextEligibleOver(current.legalBalls, Boolean(existingBall));
+    if (overNumber < eligible) throw new Error("PREDICTION_LOCKED");
+    if (overNumber !== eligible) throw new Error("INVALID_OVER");
 
     return tx.prediction.create({
       data: {
@@ -92,7 +89,8 @@ export const submitPrediction = async ({
 export const settleCompletedOver = async (
   tx,
   inningsId,
-  dbOverNumber
+  dbOverNumber,
+  inningsCompleted = false
 ) => {
   const innings = await tx.innings.findUnique({
     where: { id: inningsId },
@@ -109,7 +107,7 @@ export const settleCompletedOver = async (
   });
 
   // An over is completed after six legal deliveries.
-  if (legalBallCount !== 6) return;
+  if (legalBallCount !== 6 && !inningsCompleted) return;
 
   const deliveries = await tx.ball.findMany({
     where: {
@@ -147,6 +145,14 @@ export const settleCompletedOver = async (
         points: getPoints(prediction.bucket, actualBucket),
         settledAt: new Date(),
       },
+    });
+  }
+
+  // An over that never began cannot be scored after the innings ends.
+  if (inningsCompleted) {
+    await tx.prediction.updateMany({
+      where: { matchId: innings.matchId, cycle: innings.cycle, inningsNumber: innings.number, settledAt: null },
+      data: { points: 0, settledAt: new Date() },
     });
   }
 

@@ -3,7 +3,7 @@ import {
   getBallsSince,
 } from "../services/ball.service.js";
 
-import { broadcastBall } from "../services/websocket.service.js";
+import { publishBall } from "../services/websocket.service.js";
 
 export const getMatchBalls = async (req, res) => {
   try {
@@ -34,7 +34,7 @@ export const simulateDelivery = async (req, res) => {
     const ball = await addBall(req.params.id, inningsId, delivery);
 
     // Broadcast the saved delivery to connected fans
-    broadcastBall(ball);
+    publishBall(ball);
 
     res.status(201).json({
       message: "Delivery recorded successfully",

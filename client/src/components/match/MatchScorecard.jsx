@@ -1,26 +1,57 @@
 import { useEffect, useState } from "react";
 import { api } from "../../services/api";
+import { cachedScorecard, savePublicScorecard } from "../../services/offline-scorecard";
 
 const extraNames = { WIDE: "Wides", NO_BALL: "No-balls", BYE: "Byes", LEG_BYE: "Leg-byes" };
 const dismissal = value => value ? value.toLowerCase().replaceAll("_", " ") : "Not out";
 
-export default function MatchScorecard({ match, lastSeq }) {
+export default function MatchScorecard({ match, lastSeq, connectionEpoch }) {
   const latest = match.innings.at(-1);
   const [selection, setSelection] = useState(null);
-  const [card, setCard] = useState(null);
+  const [loadedCard, setCard] = useState(null);
   const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
   const cycle = selection?.cycle ?? latest?.cycle ?? 1;
   const number = selection?.number ?? latest?.number ?? 1;
-  const cycles = [...new Set(match.innings.map(i => i.cycle))].reverse();
-  const innings = match.innings.filter(i => i.cycle === cycle);
+  const card = loadedCard?.innings?.cycle === cycle && loadedCard?.innings?.number === number ? loadedCard : null;
+  const summaryStatus = card?.summary?.status;
+  const recordedInnings = match.scorecardInnings ?? match.innings;
+  const cycles = [...new Set(recordedInnings.map(i => i.cycle))].sort((a, b) => b - a);
+  const innings = recordedInnings.filter(i => i.cycle === cycle).sort((a, b) => a.number - b.number);
   useEffect(() => {
     let active = true;
     api(`/matches/${match.id}/scorecard?cycle=${cycle}&innings=${number}`)
-      .then(data => { if (active) { setCard(data); setError(""); } })
-      .catch(err => { if (active) setError(err.message); });
+      .then(data => {
+        if (active) {
+          savePublicScorecard(match.id, cycle, number, data);
+          setCard(data); setError(""); setStale(false);
+        }
+      })
+      .catch(err => {
+        if (!active) return;
+        const cached = cachedScorecard(match.id, cycle, number);
+        if (cached && (err instanceof TypeError || !navigator.onLine)) {
+          setCard(cached.data); setStale(true); setError("");
+        } else { setCard(null); setError(err.message); }
+      });
     return () => { active = false; };
-  }, [match.id, cycle, number, lastSeq]);
+  }, [match.id, cycle, number, lastSeq, connectionEpoch]);
+  useEffect(() => {
+    if (!["PENDING", "PROCESSING"].includes(summaryStatus)) return;
+    let active = true, busy = false;
+    const timer = setInterval(async () => {
+      if (busy || !navigator.onLine) return;
+      busy = true;
+      try {
+        const data = await api(`/matches/${match.id}/scorecard?cycle=${cycle}&innings=${number}`);
+        if (active) { setCard(data); savePublicScorecard(match.id, cycle, number, data); }
+      } catch { /* Keep the last snapshot and retry while the summary is pending. */ }
+      finally { busy = false; }
+    }, 15000);
+    return () => { active = false; clearInterval(timer); };
+  }, [match.id, cycle, number, summaryStatus]);
   return <section className="scorecard-sheet">
+    {stale && <p role="status">Saved scorecard · May be stale</p>}
     <div className="sheet-heading">
       <div><span className="section-kicker">MATCH RECORD</span><h2>Scorecard</h2></div>
       <label>Match cycle <select value={cycle} onChange={e => setSelection({ cycle: +e.target.value, number: 1 })}>
@@ -38,6 +69,12 @@ export default function MatchScorecard({ match, lastSeq }) {
         <span>{card.overs} overs · RR {card.runRate}</span>
         {card.target && <span>Target {card.target}</span>}</div>
       {card.result && <p className="sheet-result">{card.result}</p>}
+      {card.innings.completed && <section aria-label="Innings summary">
+        <h3>Innings summary</h3>
+        {summaryStatus === "GENERATED" ? <p>{card.summary.text}</p> :
+          ["PENDING", "PROCESSING"].includes(summaryStatus) ? <p role="status">Summary is awaiting AI processing.</p> :
+            <p>Summary unavailable for this innings.</p>}
+      </section>}
       <h3>Batting</h3>
       <div className="table-scroll"><table><thead><tr>{["Batter", "Dismissal", "R", "B", "4s", "6s", "SR"].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{card.batting.filter(b => b.participated).map(b => <tr key={b.id}>
