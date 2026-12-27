@@ -34,3 +34,65 @@ test("Gemini requests structured commentary without making a network call", asyn
     ] } }] }) };
   }, { json: true }).then(result => assert.equal(result, '{"lines":[]}'));
 });
+
+test("Groq is registered as the first fallback after Gemini", () => {
+  const providers = configuredProviders({
+    GEMINI_KEY: "gemini-test",
+    GROQ_API_KEY: "groq-test",
+    OPENAI_API_KEY: "openai-test",
+  });
+
+  assert.deepEqual(
+    providers.map((provider) => provider.name),
+    ["gemini", "groq", "openai"]
+  );
+});
+
+test("Groq sends JSON-mode requests to its API", async () => {
+  const [provider] = configuredProviders({
+    GROQ_API_KEY: "groq-test",
+    GROQ_MODEL: "openai/gpt-oss-20b",
+  });
+
+  assert.equal(provider.name, "groq");
+
+  const result = await provider.generate(
+    "system instructions",
+    "commentary prompt",
+    async (url, options) => {
+      assert.equal(
+        url,
+        "https://api.groq.com/openai/v1/chat/completions"
+      );
+
+      assert.equal(options.method, "POST");
+      assert.equal(
+        options.headers.Authorization,
+        "Bearer groq-test"
+      );
+
+      const body = JSON.parse(options.body);
+
+      assert.equal(body.model, "openai/gpt-oss-20b");
+      assert.deepEqual(body.response_format, {
+        type: "json_object",
+      });
+
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: '{"lines":[]}',
+              },
+            },
+          ],
+        }),
+      };
+    },
+    { json: true }
+  );
+
+  assert.equal(result, '{"lines":[]}');
+});
