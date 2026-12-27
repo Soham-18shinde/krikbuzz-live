@@ -2,10 +2,13 @@
 import { useEffect, useState } from "react";
 import { MessageSquareText } from "lucide-react";
 import { api } from "../../services/api";
+import LoadingPanel from "../layout/LoadingPanel";
 
 export default function Commentary({ matchId }) {
   const [commentary, setCommentary] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -19,10 +22,11 @@ export default function Commentary({ matchId }) {
         if (active) {
           const rows = data.commentary || [];
           setCommentary(rows);
+          setError("");
           if (rows.some(row => row.status === "PENDING" || row.status === "PROCESSING")) delay = 10000;
         }
-      } catch (error) {
-        console.error("Commentary fetch failed:", error);
+      } catch (err) {
+        if (active) setError(err.message || "Commentary is temporarily unavailable.");
       } finally {
         if (active) {
           setLoading(false);
@@ -38,7 +42,7 @@ export default function Commentary({ matchId }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [matchId]);
+  }, [matchId, retry]);
 
   return (
     <section className="panel commentary-panel">
@@ -51,7 +55,9 @@ export default function Commentary({ matchId }) {
       </div>
 
       {loading ? (
-        <p className="state-message">Loading commentary...</p>
+        <LoadingPanel label="Loading commentary…" />
+      ) : error ? (
+        <div className="error-state" role="alert">{error} <button type="button" onClick={() => setRetry(n => n + 1)}>Try again</button></div>
       ) : commentary.length === 0 ? (
         <p className="state-message">Commentary will appear after deliveries.</p>
       ) : (

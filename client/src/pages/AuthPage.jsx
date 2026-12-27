@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, CircleDot, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../context/auth-context";
 
 export default function AuthPage() {
@@ -44,11 +44,18 @@ export default function AuthPage() {
   return (
     <main className="auth-page">
       <Link to="/" className="auth-brand">
-        <span className="brand-icon"><Activity size={23} /></span>
+        <span className="brand-icon"><CircleDot size={23} /></span>
         <span>KRIK<span className="brand-accent">BUZZ</span></span>
         <span className="brand-live">LIVE</span>
       </Link>
 
+      <div className="auth-layout">
+      <aside className="auth-intro">
+        <span className="eyebrow">Krikbuzz fan clubhouse</span>
+        <h2>Follow the game, ball by ball.</h2>
+        <p>Make predictions, follow live scores and join the match conversation.</p>
+        <div className="auth-intro-rule" aria-hidden="true" />
+      </aside>
       <section className="auth-card">
         <div className="auth-heading">
           <span className="section-kicker">YOUR CRICKET COMMUNITY</span>
@@ -139,6 +146,7 @@ export default function AuthPage() {
           </button>
         </div>
       </section>
+      </div>
 
       <p className="auth-footer">
         KRIKBUZZ LIVE · Every ball. Every moment.

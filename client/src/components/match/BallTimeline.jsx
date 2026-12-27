@@ -1,117 +1,35 @@
-
-import { Activity, CircleDot } from "lucide-react";
-
 export default function BallTimeline({ balls = [], loading }) {
-  const recentBalls = [...balls].slice(-18).reverse();
-
-  const getTotal = (ball) => (ball.runs || 0) + (ball.extras || 0);
-
-  const getBallLabel = (ball) => {
-    if (ball.isWicket) return "W";
-
-    const total = getTotal(ball);
-    if (total === 0) return "·";
-    return total;
-  };
-
-  const getBallClass = (ball) => {
-    if (ball.isWicket) return "wicket";
-
-    const total = getTotal(ball);
-
-    if (total === 6) return "six";
-    if (total === 4) return "four";
-    if (total === 0) return "dot";
-
-    return "normal";
-  };
-
-  const groupedOvers = recentBalls.reduce((groups, ball) => {
-    const over = ball.overNumber;
-    const existing = groups.find((group) => group.over === over);
-
-    if (existing) {
-      existing.balls.push(ball);
-    } else {
-      groups.push({ over, balls: [ball] });
+  const recent = [...balls].slice(-18).reverse();
+  const groups = [];
+  for (const ball of recent) {
+    const key = `${ball.inningsId}:${ball.overNumber}`;
+    const last = groups.at(-1);
+    if (last?.key === key) last.balls.push(ball);
+    else groups.push({ key, over: ball.overNumber, balls: [ball] });
+  }
+  const outcome = ball => {
+    if (ball.isWicket) return ["W", "wicket"];
+    if (ball.extraType) {
+      const type = { WIDE: "wd", NO_BALL: "nb", BYE: "b", LEG_BYE: "lb" }[ball.extraType] || "ex";
+      return [`${ball.extras || ""}${type}`, "extra"];
     }
-
-    return groups;
-  }, []);
-
-  return (
-    <section className="panel timeline-panel timeline-broadcast">
-      <div className="timeline-broadcast-heading">
-        <div>
-          <span className="section-kicker">THE OVER BY OVER STORY</span>
-          <h3>Recent deliveries</h3>
-          <p>Every ball. Every turning point.</p>
-        </div>
-
-        <div className="timeline-header-meta">
-          <span className="timeline-live-indicator">
-            <i />
-            LIVE FEED
-          </span>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="timeline-empty">
-          <Activity size={19} />
-          <span>Fetching the latest deliveries...</span>
-        </div>
-      ) : balls.length === 0 ? (
-        <div className="timeline-empty">
-          <CircleDot size={19} />
-          <span>Waiting for the first delivery.</span>
-        </div>
-      ) : (
-        <>
-          <div className="timeline-over-groups">
-            {groupedOvers.map((group) => (
-              <div className="timeline-over-group" key={group.over}>
-                <div className="timeline-over-heading">
-                  <span>OVER {group.over + 1}</span>
-                  <span>{group.balls.length} BALLS</span>
-                </div>
-
-                <div className="timeline-over-balls">
-                  {group.balls.map((ball) => (
-                    <div
-                      className="timeline-delivery"
-                      key={ball.id}
-                      title={`Over ${ball.overNumber + 1}, ball ${ball.ballNumber}: ${getTotal(ball)} runs`}
-                    >
-                      <span
-                        className={`timeline-delivery-result ${getBallClass(ball)}`}
-                      >
-                        {getBallLabel(ball)}
-                      </span>
-
-                      <small>
-                        {ball.overNumber}.{ball.ballNumber}
-                      </small>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="timeline-legend">
-            <span><i className="legend-dot" /> Dot</span>
-            <span><i className="legend-four" /> Four</span>
-            <span><i className="legend-six" /> Six</span>
-            <span><i className="legend-wicket" /> Wicket</span>
-          </div>
-
-          <div className="timeline-bottom-note">
-            <span>Showing latest {recentBalls.length} deliveries</span>
-            <span>{balls.length} total deliveries received</span>
-          </div>
-        </>
-      )}
-    </section>
-  );
+    if (ball.runs === 4 && ball.boundary) return ["4", "four"];
+    if (ball.runs === 6 && ball.boundary) return ["6", "six"];
+    return [ball.runs || "·", ball.runs ? "run" : "dot"];
+  };
+  return <section className="section-panel delivery-panel">
+    <div className="section-heading"><div><span className="eyebrow">Ball by ball</span><h2>Recent deliveries</h2></div>
+      <span className="subtle-label">Latest first</span></div>
+    {loading ? <p className="empty-state">Loading deliveries…</p> : !recent.length ?
+      <p className="empty-state">Waiting for the first delivery.</p> :
+      <div className="delivery-groups">{groups.map((group, index) => <div className="delivery-group" key={group.key}>
+        <span className="over-label">Over <b>{group.over + 1}</b></span>
+        <div className="delivery-chips">{group.balls.map((ball, i) => {
+          const [label, kind] = outcome(ball);
+          return <span key={ball.id} className={`delivery-chip ${kind} ${index === 0 && i === 0 ? "latest" : ""}`}
+            title={`Over ${ball.overNumber + 1}, ball ${ball.ballNumber}: ${label}`}>{label}</span>;
+        })}</div>
+      </div>)}</div>}
+    <div className="delivery-key"><span><i className="key-four" /> Boundary</span><span><i className="key-wicket" /> Wicket</span><span><i className="key-extra" /> Extra</span></div>
+  </section>;
 }

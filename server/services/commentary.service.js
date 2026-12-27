@@ -22,7 +22,7 @@ const daily = () =>
   Math.floor(positive(process.env.COMMENTARY_DAILY_LIMIT, 1000));
 
 async function claim(providers) {
-  return prisma.$transaction(async tx => {
+  return prisma.$transaction(async (tx) => {
     // Serialize claims across workers and provider quota reservations.
     const [{ now }] = await tx.$queryRaw`
       SELECT pg_advisory_xact_lock(hashtext('commentary-worker')::bigint)::text,
@@ -103,8 +103,6 @@ async function claim(providers) {
       return { waitMs: 2000 };
     }
 
-
-
     // Reserve provider quota.
     for (const provider of providers) {
       const id = `commentary:${provider.name}`;
@@ -156,7 +154,7 @@ async function claim(providers) {
       } else {
         await tx.commentary.updateMany({
           where: {
-            id: { in: jobs.map(job => job.id) },
+            id: { in: jobs.map((job) => job.id) },
             status: "PENDING",
           },
           data: {
@@ -289,10 +287,12 @@ export async function processCommentaryBatch(
   let lines;
 
   try {
-    const balls = jobs.map(job => job.ball);
+    const balls = jobs.map((job) => job.ball);
 
+    // The database is the source of truth for every delivery.
+    // Gemini receives facts as input but does not need to echo them.
     const prompt = JSON.stringify(
-      balls.map(ball => ({
+      balls.map((ball) => ({
         matchId: ball.matchId,
         seq: ball.seq,
         battingTeam: ball.innings.battingTeam,
@@ -308,19 +308,20 @@ export async function processCommentaryBatch(
     );
 
     const raw = await provider.generate(
-      'Write one concise cricket commentary line per supplied ball using only supplied facts. Return JSON {"lines":[{"matchId":"...","seq":1,"text":"...","facts":{"batter":null,"bowler":null,"runs":0,"extras":0,"extraType":null,"dismissalType":null,"boundary":false,"isWicket":false}}]}. Copy every facts field exactly from the corresponding ball. Include every ball once.',
+      'Write one concise, natural cricket commentary line for each supplied delivery. Use only the supplied delivery facts. Return valid JSON in exactly this structure: {"lines":[{"matchId":"demo","seq":1,"text":"Commentary here"}]}. Copy matchId and seq exactly from each delivery. Include every supplied delivery exactly once. Do not return facts, additional fields, invented scores, invented player details, or information not present in the supplied data. Do not add Markdown fences or explanations.',
       prompt,
       undefined,
       { json: true }
     );
 
+    // Verify every delivery identity and validate text against DB facts.
     lines = validateCommentary(raw, balls, {
       requireFacts: true,
     });
   } catch (error) {
     const now = Date.now();
 
-    const policies = jobs.map(job =>
+    const policies = jobs.map((job) =>
       commentaryRetry(
         error,
         job.attempts + 1,
@@ -367,9 +368,11 @@ export async function processCommentaryBatch(
       })
     );
 
+    // Log the error category only. Never log API keys or raw provider output.
     console.warn(
       "Commentary batch deferred.",
       provider.name,
+      error.code || error.message || "UNKNOWN_ERROR",
       policy.code,
       jobs.length
     );
@@ -384,7 +387,7 @@ export async function processCommentaryBatch(
 
   // Publish only if this worker still owns the lease.
   await prisma.$transaction(
-    jobs.map(job =>
+    jobs.map((job) =>
       prisma.commentary.updateMany({
         where: {
           id: job.id,
@@ -476,7 +479,7 @@ export function stopCommentaryWorker() {
   timer = null;
 }
 
-export const getMatchCommentary = async matchId => {
+export const getMatchCommentary = async (matchId) => {
   const rows = await prisma.commentary.findMany({
     where: {
       ball: { matchId },

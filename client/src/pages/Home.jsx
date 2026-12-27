@@ -1,10 +1,12 @@
-import { Link } from "react-router-dom";
-import { getTeamFlag } from "../utils/teamFlag";
+
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, RefreshCw } from "lucide-react";
 import Navbar from "../components/layout/Navbar";
+import LoadingPanel from "../components/layout/LoadingPanel";
 import MatchCard from "../components/match/MatchCard";
+import { getTeamFlag } from "../utils/teamFlag";
 import { api } from "../services/api";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
 
 export default function Home() {
   const [matches, setMatches] = useState([]);
@@ -13,8 +15,7 @@ export default function Home() {
 
   const loadMatches = async () => {
     try {
-      const data = await api("/matches");
-      setMatches(data);
+      setMatches(await api("/matches"));
       setError("");
     } catch (err) {
       setError(err.message || "Unable to load matches.");
@@ -25,12 +26,24 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    api("/matches").then(data => {
-      if (active) { setMatches(data); setError(""); }
-    }).catch(err => {
-      if (active) setError(err.message || "Unable to load matches.");
-    }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+
+    api("/matches")
+      .then(data => {
+        if (active) {
+          setMatches(data);
+          setError("");
+        }
+      })
+      .catch(err => {
+        if (active) setError(err.message || "Unable to load matches.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const refresh = () => {
@@ -39,176 +52,150 @@ export default function Home() {
     void loadMatches();
   };
 
-  const liveMatches = matches.filter((match) => match.status === "LIVE");
-  const otherMatches = matches.filter((match) => match.status !== "LIVE");
-  const featuredMatch = liveMatches[0];
+  const featured = matches.find(m => m.status === "LIVE");
+  const innings = featured?.innings?.at(-1);
 
-  const featuredInnings = featuredMatch?.innings?.at(-1);
+  // Hide duplicate LIVE fixtures involving the same two teams.
+  // Keep the first match returned by the API.
+  const seenLiveFixtures = new Set();
+
+  const uniqueLiveMatches = matches.filter(match => {
+    if (match.status !== "LIVE") return false;
+
+    const teams = [match.teamA, match.teamB]
+      .map(team => String(team || "").trim().toLowerCase())
+      .sort();
+
+    const fixtureKey = teams.join("::");
+
+    if (seenLiveFixtures.has(fixtureKey)) return false;
+
+    seenLiveFixtures.add(fixtureKey);
+    return true;
+  });
+
+  const groups = [
+    ["Live now", uniqueLiveMatches],
+    ["Upcoming", matches.filter(m => m.status === "UPCOMING")],
+    ["Completed", matches.filter(m => m.status === "COMPLETED")],
+  ];
 
   return (
-    <div className="app-shell home-v2">
+    <div className="app-shell home-page">
       <Navbar />
 
-      <main className="home-v2-container">
-        <section className="home-v2-intro">
+      <main className="page-width home-content">
+        <header className="home-heading">
           <div>
-            <span className="home-v2-kicker">
-              <span className="home-v2-kicker-line" />
-              THE GAME, AS IT HAPPENS
-            </span>
-
-            <h1>
-              Every ball
-              <br />
-              <span>has a story.</span>
-            </h1>
-
-            <p>
-              Follow the score. Read the game. Be part of every moment.
-            </p>
+            <span className="eyebrow">Krikbuzz cricket desk</span>
+            <h1>Cricket centre</h1>
+            <p>Live scores, match stories and your cricket community.</p>
           </div>
 
-          <div className="home-v2-edition">
-            <span>YOUR HOME FOR</span>
-            <strong>LIVE CRICKET</strong>
-            <span className="home-v2-edition-mark">EST. FOR THE FANS</span>
-          </div>
-        </section>
-
-        {featuredMatch && (
-          <Link
-            to={`/match/${featuredMatch.id}`}
-            className="home-v2-featured"
+          <button
+            className="outline-button refresh-button"
+            onClick={refresh}
+            disabled={loading}
           >
-            <div className="home-v2-featured-top">
-              <span className="home-v2-live-label">
-                <span className="live-dot" />
-                LIVE MATCH
+            <RefreshCw size={16} /> Refresh
+          </button>
+        </header>
+
+        {featured && (
+          <Link to={`/match/${featured.id}`} className="featured-match">
+            <div className="featured-label">
+              <span className="status-pill">
+                <i />Live match
               </span>
-              <span className="home-v2-featured-venue">
-                {featuredMatch.venue || "International Cricket"}
-              </span>
-              <ArrowUpRight size={18} />
+              <span>{featured.venue || "International cricket"}</span>
             </div>
 
-            <div className="home-v2-featured-main">
-              <div className="home-v2-featured-teams">
-                <div className="home-v2-featured-team">
-                  <span>{getTeamFlag(featuredMatch.teamA)}</span>
-                  <strong>{featuredMatch.teamA}</strong>
+            <div className="featured-body">
+              <div className="featured-teams">
+                <div>
+                  {getTeamFlag(featured.teamA)}
+                  <strong>{featured.teamA}</strong>
                 </div>
-                <span className="home-v2-featured-vs">VS</span>
-                <div className="home-v2-featured-team">
-                  <span>{getTeamFlag(featuredMatch.teamB)}</span>
-                  <strong>{featuredMatch.teamB}</strong>
+                <span className="versus">vs</span>
+                <div>
+                  {getTeamFlag(featured.teamB)}
+                  <strong>{featured.teamB}</strong>
                 </div>
               </div>
 
-              <div className="home-v2-featured-score">
-                {featuredInnings ? (
+              <div className="featured-score">
+                {innings ? (
                   <>
-                    <span>{featuredInnings.battingTeam} batting</span>
-                    <strong>
-                      {featuredInnings.runs}
-                      <i>/</i>
-                      {featuredInnings.wickets}
-                    </strong>
+                    <span>{innings.battingTeam} batting</span>
+                    <strong>{innings.runs}/{innings.wickets}</strong>
                     <small>
-                      {Math.floor(featuredInnings.legalBalls / 6)}.
-                      {featuredInnings.legalBalls % 6} overs
+                      {Math.floor(innings.legalBalls / 6)}.
+                      {innings.legalBalls % 6} overs
                     </small>
                   </>
                 ) : (
-                  <span>Scorecard updating</span>
+                  <span>Score unavailable</span>
                 )}
               </div>
             </div>
 
-            <div className="home-v2-featured-bottom">
-              <span>FOLLOW THE MATCH</span>
-              <span>OPEN LIVE CENTRE <ArrowUpRight size={14} /></span>
+            <div className="featured-footer">
+              Open live match centre <ArrowRight size={17} />
             </div>
           </Link>
         )}
 
-        <section className="home-v2-matches">
-          <div className="home-v2-section-heading">
+        <section id="features" className="fixture-section">
+          <div className="section-heading">
             <div>
-              <span className="home-v2-kicker">
-                THE FIXTURES
-              </span>
-              <h2>On the field<span>.</span></h2>
+              <span className="eyebrow">Match schedule</span>
+              <h2>Fixtures & results</h2>
             </div>
-
-            <button
-              className="home-v2-refresh"
-              onClick={refresh}
-              disabled={loading}
-              aria-label="Refresh matches"
-            >
-              <RefreshCw size={15} className={loading ? "is-spinning" : ""} />
-              <span>Refresh</span>
-            </button>
           </div>
 
-          {loading && (
-            <p className="home-v2-state">Checking the latest scores...</p>
-          )}
+          {loading && <LoadingPanel label="Loading matches…" />}
 
           {error && (
-            <div className="home-v2-error">
-              <p>{error}</p>
+            <div className="error-state" role="alert">
+              {error}
               <button onClick={refresh}>Try again</button>
             </div>
           )}
 
-          {!loading && !error && matches.length === 0 && (
-            <div className="home-v2-empty">
-              <span>NO FIXTURES RIGHT NOW</span>
-              <h3>The pitch is quiet.</h3>
-              <p>New matches will appear here when they are added.</p>
-            </div>
+          {!loading && !error && !matches.length && (
+            <p className="empty-state">
+              No matches available right now.
+            </p>
           )}
 
-          {!loading && !error && (
-            <>
-              {liveMatches.length > 0 && (
-                <div className="home-v2-group">
-                  <div className="home-v2-group-heading">
-                    <h3><span className="live-dot" /> Live now</h3>
-                    <span>{String(liveMatches.length).padStart(2, "0")} MATCHES</span>
+          {!loading &&
+            !error &&
+            groups.map(([label, list]) =>
+              list.length > 0 && (
+                <section className="fixture-group" key={label}>
+                  <div className="fixture-group-heading">
+                    <h3>{label}</h3>
+                    <span>
+                      {list.length} {list.length === 1 ? "match" : "matches"}
+                    </span>
                   </div>
 
-                  <div className="home-v2-match-list">
-                    {liveMatches.map((match) => (
+                  <div className="fixture-list">
+                    {list.map(match => (
                       <MatchCard key={match.id} match={match} />
                     ))}
                   </div>
-                </div>
-              )}
-
-              {otherMatches.length > 0 && (
-                <div className="home-v2-group">
-                  <div className="home-v2-group-heading">
-                    <h3>More cricket</h3>
-                    <span>{String(otherMatches.length).padStart(2, "0")} MATCHES</span>
-                  </div>
-
-                  <div className="home-v2-match-list">
-                    {otherMatches.map((match) => (
-                      <MatchCard key={match.id} match={match} />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
+                </section>
+              )
+            )}
         </section>
       </main>
 
-      <footer className="home-v2-footer">
-        <strong>KRIKBUZZ<span> LIVE</span></strong>
-        <span>Made for the love of the game.</span>
+      <footer className="site-footer">
+        <div className="page-width">
+          <strong>Krikbuzz Live</strong>
+          <span>Cricket, ball by ball.</span>
+        </div>
       </footer>
     </div>
   );
