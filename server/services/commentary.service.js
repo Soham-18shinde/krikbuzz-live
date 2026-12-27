@@ -372,7 +372,7 @@ export async function processCommentaryBatch(
     console.warn(
       "Commentary batch deferred.",
       provider.name,
-      error.code || error.message || "UNKNOWN_ERROR",
+      `${error.code || error.message || "UNKNOWN_ERROR"}:${error.reason || "NO_REASON"}`,
       policy.code,
       jobs.length
     );

@@ -2,6 +2,12 @@
 const hasAny = (text, patterns) =>
   patterns.some((pattern) => pattern.test(text));
 
+function invalidBatch(reason) {
+  const error = new Error("INVALID_BATCH");
+  error.reason = reason;
+  return error;
+}
+
 function validateDeliveryText(text, ball) {
   const lower = text.toLowerCase();
   const total = Number(ball.runs) + Number(ball.extras);
@@ -91,7 +97,7 @@ function validateDeliveryText(text, ball) {
 
 export function validateCommentary(raw, balls, { requireFacts = false } = {}) {
   if (typeof raw !== "string" || !Array.isArray(balls)) {
-    throw new Error("INVALID_BATCH");
+    throw invalidBatch("INVALID_INPUT");
   }
 
   const cleaned = raw
@@ -103,7 +109,7 @@ export function validateCommentary(raw, balls, { requireFacts = false } = {}) {
   try {
     parsed = JSON.parse(cleaned);
   } catch {
-    throw new Error("INVALID_BATCH");
+    throw invalidBatch("INVALID_JSON");
   }
 
   if (
@@ -111,7 +117,7 @@ export function validateCommentary(raw, balls, { requireFacts = false } = {}) {
     !Array.isArray(parsed.lines) ||
     parsed.lines.length !== balls.length
   ) {
-    throw new Error("INVALID_BATCH");
+    throw invalidBatch("INVALID_LINES_ARRAY_OR_COUNT");
   }
 
   const expected = new Set(
@@ -136,27 +142,26 @@ export function validateCommentary(raw, balls, { requireFacts = false } = {}) {
       !line.text.trim() ||
       line.text.length > 500
     ) {
-      throw new Error("INVALID_BATCH");
+      throw invalidBatch("INVALID_LINE_SCHEMA");
     }
 
     const key = `${line.matchId}:${line.seq}`;
 
     if (!expected.has(key) || lines.has(key)) {
-      throw new Error("INVALID_BATCH");
+      throw invalidBatch("DELIVERY_ID_MISMATCH_OR_DUPLICATE");
     }
 
     const ball = ballMap.get(key);
 
-    // Delivery facts come from the database, not the AI response.
     if (requireFacts && !validateDeliveryText(line.text, ball)) {
-      throw new Error("INVALID_BATCH");
+      throw invalidBatch("DELIVERY_FACT_MISMATCH");
     }
 
     lines.set(key, line.text.trim());
   }
 
   if (lines.size !== expected.size) {
-    throw new Error("INVALID_BATCH");
+    throw invalidBatch("INCOMPLETE_BATCH");
   }
 
   return lines;
