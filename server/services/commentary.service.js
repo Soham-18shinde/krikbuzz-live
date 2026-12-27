@@ -84,7 +84,7 @@ async function claim(providers) {
         ball: { include: { innings: true } },
       },
       orderBy: { createdAt: "desc" },
-      take: 20,
+      take: 10,
     });
 
     // PRIORITY 2: Innings summaries, only when no live commentary is waiting.
